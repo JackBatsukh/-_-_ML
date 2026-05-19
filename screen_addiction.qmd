@@ -1,0 +1,205 @@
+---
+title: "Өсвөр үеийнхний дэлгэцийн хэрэглээ ба сэтгэцийн эрүүл мэндийн эрсдэл"
+subtitle: "Машин сургалтын Quarto тайлан"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    theme: cosmo
+    code-fold: true
+    embed-resources: true
+jupyter: python3
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{python}
+from pathlib import Path
+
+import pandas as pd
+
+BASE_DIR = Path("ml")
+DATA_FILE = BASE_DIR / "Teen_Mental_Health_Dataset.csv"
+RESULT_DIR = BASE_DIR / "results"
+
+df = pd.read_csv(DATA_FILE)
+level_cols = ["stress_level", "anxiety_level", "addiction_level"]
+df["mental_health_risk_score"] = df[level_cols].mean(axis=1)
+df["mental_health_risk_level"] = pd.cut(
+    df["mental_health_risk_score"],
+    bins=[0, 4, 7, 10],
+    labels=["Low", "Medium", "High"],
+    right=False,
+    include_lowest=True,
+)
+metrics = pd.read_csv(RESULT_DIR / "accuracy_comparison.csv")
+platform_summary = pd.read_csv(RESULT_DIR / "platform_stress_summary.csv")
+social_media_by_stress = pd.read_csv(RESULT_DIR / "social_media_by_stress_level.csv")
+feature_importance = pd.read_csv(RESULT_DIR / "decision_tree_feature_importance.csv")
+```
+
+## Төслийн зорилго
+
+Энэ тайлан нь өсвөр үеийнхний сошиал медиа хэрэглээ, унтах цаг, унтахын өмнөх дэлгэцийн хэрэглээ, хөдөлгөөн, платформын хэрэглээ зэрэг үзүүлэлтүүдээр сэтгэцийн эрүүл мэндийн эрсдэлийн түвшинг `Low`, `Medium`, `High` гэж ангилах машин сургалтын жишээг нэгтгэн харуулна.
+
+Эрсдэлийн оноог дараах байдлаар үүсгэсэн.
+
+```{python}
+risk_rule = pd.DataFrame(
+    {
+        "Ангилал": ["Low", "Medium", "High"],
+        "Онооны муж": ["1.00-3.99", "4.00-6.99", "7.00-10.00"],
+        "Тайлбар": ["Бага эрсдэл", "Дунд эрсдэл", "Өндөр эрсдэл"],
+    }
+)
+risk_rule
+```
+
+> Анхаарах зүйл: Энэ нь сургалтын зориулалттай өгөгдлийн шинжилгээ болон машин сургалтын жишээ бөгөөд эмнэлзүйн онош тавих хэрэгсэл биш.
+
+## Өгөгдлийн ерөнхий бүтэц
+
+```{python}
+overview = pd.DataFrame(
+    {
+        "Үзүүлэлт": [
+            "Нийт мөр",
+            "Нийт багана",
+            "Target үүсгэхэд ашигласан багана",
+            "Загварт ашиглаагүй багана",
+        ],
+        "Утга": [
+            f"{df.shape[0]:,}",
+            df.shape[1],
+            ", ".join(level_cols),
+            "depression_label",
+        ],
+    }
+)
+overview
+```
+
+```{python}
+df.head()
+```
+
+### Target ангиллын тархалт
+
+```{python}
+target_distribution = (
+    df["mental_health_risk_level"]
+    .value_counts()
+    .rename_axis("Эрсдэлийн түвшин")
+    .reset_index(name="Мөрийн тоо")
+)
+target_distribution
+```
+
+![](ml/results/target_distribution.png)
+
+## Загварын харьцуулалт
+
+Загвар сонгохдоо энгийн `Accuracy`-аас гадна ангиллын тэнцвэргүй байдлыг илүү сайн харуулах `Macro F1`-ийг гол хэмжүүр болгосон.
+
+```{python}
+metrics
+```
+
+```{python}
+best_model = metrics.loc[metrics["Baseline"].eq(False)].sort_values(
+    ["Macro F1", "Balanced Accuracy", "Accuracy"], ascending=False
+).iloc[0]
+best_summary = pd.DataFrame(
+    {
+        "Үзүүлэлт": [
+            "Хамгийн сайн non-baseline загвар",
+            "Macro F1",
+            "Balanced Accuracy",
+            "Accuracy",
+        ],
+        "Утга": [
+            best_model["Model"],
+            f"{best_model['Macro F1']:.4f}",
+            f"{best_model['Balanced Accuracy']:.4f}",
+            f"{best_model['Accuracy']:.4f}",
+        ],
+    }
+)
+best_summary
+```
+
+![](ml/results/model_macro_f1_comparison.png)
+
+![](ml/results/accuracy_comparison.png)
+
+## Практик шинжилгээ
+
+### Платформ ба стресс
+
+```{python}
+platform_summary.round(
+    {
+        "avg_stress_level": 2,
+        "avg_risk_score": 2,
+        "avg_social_media_hours": 2,
+        "avg_sleep_hours": 2,
+        "avg_screen_time_before_sleep": 2,
+        "high_stress_rate_pct": 1,
+    }
+)
+```
+
+![](ml/results/high_stress_by_platform.png)
+
+### Сошиал медиа хэрэглээ ба стрессийн түвшин
+
+```{python}
+social_media_by_stress.round(2)
+```
+
+![](ml/results/social_media_by_stress_level.png)
+
+### Амьдралын хэв маягийн ялгаа
+
+![](ml/results/risk_level_lifestyle_profile.png)
+
+## Шийдвэрийн модны feature importance
+
+```{python}
+feature_importance.head(10)
+```
+
+![](ml/results/decision_tree_feature_importance.png)
+
+## Дэлгэрэнгүй үр дүн
+
+Доорх файлд model бүрийн classification report болон confusion matrix хадгалагдсан.
+
+```{python}
+model_report = (RESULT_DIR / "model_results.txt").read_text(encoding="utf-8")
+print(model_report)
+```
+
+## Ажиллуулах командууд
+
+Бүх шинжилгээг дахин ажиллуулах:
+
+```{bash}
+python ml/stat.py
+```
+
+Нэг хүний мэдээлэл оруулж таамаглал хийх:
+
+```{bash}
+python ml/stat.py --interactive
+```
+
+Quarto тайланг HTML болгох:
+
+```{bash}
+quarto render screen_addiction.qmd --to html
+
+start .\screen_addiction.html
+```
